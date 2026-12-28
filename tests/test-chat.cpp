@@ -7908,6 +7908,44 @@ static void test_template_output_peg_parsers(bool detailed_debug) {
             .expect_reasoning("I could use " + call_markup + " here")
             .expect_content("Hello!")
             .run();
+
+        // A bare "null" for a ["string", "null"] parameter is JSON null, not
+        // the string "null" (ATEM values are unquoted text); other text,
+        // including "nullx", still parses as a raw string.
+        common_chat_tool nullable_tool{
+            /* .name = */ "create_event",
+            /* .description = */ "Create a calendar event",
+            /* .parameters = */ R"({
+                "type": "object",
+                "properties": {
+                    "location": { "type": ["string", "null"] }
+                },
+                "required": ["location"]
+            })",
+        };
+        auto nullable_call = [](const std::string & value) {
+            return " to=create_event<|message|>"
+                   "<atem:function_calls>\n"
+                   "<atem:invoke name=\"create_event\">\n"
+                   "<atem:parameter name=\"location\">" + value + "</atem:parameter>\n"
+                   "</atem:invoke>\n"
+                   "</atem:function_calls>";
+        };
+        tst.test(nullable_call("null"))
+            .tools({ nullable_tool })
+            .reasoning_format(COMMON_REASONING_FORMAT_AUTO)
+            .expect_tool_calls({ { "create_event", R"({"location": null})", {} } })
+            .run();
+        tst.test(nullable_call("Room 4B"))
+            .tools({ nullable_tool })
+            .reasoning_format(COMMON_REASONING_FORMAT_AUTO)
+            .expect_tool_calls({ { "create_event", R"({"location": "Room 4B"})", {} } })
+            .run();
+        tst.test(nullable_call("nullx"))
+            .tools({ nullable_tool })
+            .reasoning_format(COMMON_REASONING_FORMAT_AUTO)
+            .expect_tool_calls({ { "create_event", R"({"location": "nullx"})", {} } })
+            .run();
     }
 
     // Olala format tests
